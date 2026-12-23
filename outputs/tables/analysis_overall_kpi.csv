@@ -1,0 +1,2 @@
+total_trips,active_days,total_revenue_usd,avg_distance_mi,median_distance_mi,avg_duration_min,median_duration_min,avg_speed_mph,avg_total_usd,median_total_usd,card_avg_tip_pct,card_median_tip_pct,card_zero_tip_pct,naive_all_avg_tip_pct,airport_pu_pct
+8370103,91,228805326.97,3.25,1.7,15.42,11.93,11.18,27.34,20.3,25.37,26.25,4.85,21.33,7.8

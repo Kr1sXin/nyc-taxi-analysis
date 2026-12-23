@@ -1,0 +1,16 @@
+PULocationID,pu_borough,pu_zone,zone_label,trips,pct,avg_total,avg_dist
+161,Manhattan,Midtown Center,Midtown Center (Manhattan),415993,4.97,24.3,2.34
+237,Manhattan,Upper East Side South,Upper East Side South (Manhattan),408540,4.88,20.07,1.74
+132,Queens,JFK Airport,JFK Airport (Queens),383257,4.58,80.34,15.92
+236,Manhattan,Upper East Side North,Upper East Side North (Manhattan),380370,4.54,20.52,1.9
+162,Manhattan,Midtown East,Midtown East (Manhattan),311833,3.73,23.68,2.27
+230,Manhattan,Times Sq/Theatre District,Times Sq/Theatre District (Manhattan),299216,3.57,27.17,2.98
+186,Manhattan,Penn Station/Madison Sq West,Penn Station/Madison Sq West (Manhattan),298166,3.56,24.41,2.26
+142,Manhattan,Lincoln Square East,Lincoln Square East (Manhattan),288356,3.45,21.42,2.11
+138,Queens,LaGuardia Airport,LaGuardia Airport (Queens),269232,3.22,65.92,9.53
+163,Manhattan,Midtown North,Midtown North (Manhattan),253367,3.03,23.91,2.38
+239,Manhattan,Upper West Side South,Upper West Side South (Manhattan),250254,2.99,21.28,2.11
+170,Manhattan,Murray Hill,Murray Hill (Manhattan),244708,2.92,23.43,2.25
+234,Manhattan,Union Sq,Union Sq (Manhattan),229824,2.75,22.1,2.0
+68,Manhattan,East Chelsea,East Chelsea (Manhattan),225604,2.7,24.9,2.43
+48,Manhattan,Clinton East,Clinton East (Manhattan),220093,2.63,22.93,2.39
