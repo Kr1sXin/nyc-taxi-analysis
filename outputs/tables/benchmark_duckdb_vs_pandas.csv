@@ -1,4 +1,0 @@
-engine,rows,seconds,peak_rss_mb,out_rows,speedup_vs_duckdb,mem_ratio_vs_duckdb
-DuckDB (全量 SQL),8370103,0.202,149.1,48,1.0,1.0
-Pandas (仅读 4 列),8370103,2.193,854.2,48,10.86,5.73
-Pandas (全表 34 列读入),8370103,1.716,3260.1,48,8.5,21.87

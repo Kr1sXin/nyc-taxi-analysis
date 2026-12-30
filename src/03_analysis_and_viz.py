@@ -1,13 +1,11 @@
-"""多维 SQL 分析与可视化脚本。
+"""SQL 统计分析与可视化脚本。
 
 基于清洗后的 2024 Q1 数据（data/processed/yellow_tripdata_2024q1_cleaned.parquet）
-以及清洗漏斗表（outputs/tables/cleaning_funnel.csv），生成 6 组汇总 CSV 表与 6 张高清图表：
-  1. fig1_cleaning_funnel.png       数据清洗漏斗图
-  2. fig2_hourly_demand_speed.png   工作日 vs 周末 24 小时订单量与平均车速
-  3. fig3_dow_hour_heatmap.png      一周 7×24 小时出行热度热力图
-  4. fig4_top_zones_od.png          Top 15 热门上车区域与 Top 12 热门 OD 路线
-  5. fig5_distance_economics.png    不同距离段订单占比、车费与单位效率
-  6. fig6_tip_analysis.png          刷卡单小费率分布与多维对比（含不同费率/行政区/时段）
+以及清洗漏斗表（outputs/tables/cleaning_funnel.csv），生成报告使用的 4 张图表及对应 CSV 表：
+  1. fig1_cleaning_funnel.png     数据清洗漏斗图
+  2. fig2_hourly_demand_speed.png 工作日与周末分时段订单量及平均车速
+  3. fig3_distance_economics.png  不同行驶距离段的订单占比与收入对比
+  4. fig4_tip_analysis.png        刷卡订单小费率分布及不同维度对比
 """
 
 from pathlib import Path
@@ -58,41 +56,41 @@ def configure_style() -> None:
 
 
 def plot_fig1_cleaning_funnel(funnel_df: pd.DataFrame) -> None:
-    """图 1：数据清洗漏斗（左：逐步留存行数；右：每步剔除行数）。"""
+    """图 1：数据清洗漏斗（左：逐步留存行数；右：每步剔除行数，全中文简洁标签）。"""
     short_labels = [
         "0. 原始数据",
         "1. 完全去重",
-        "2. 剔除 Flex Fare\n(payment_type=0)",
-        "3. 时间窗过滤\n(2024 Q1)",
-        "4. 乘客数合法\n(1~6 人)",
-        "5. 行程时长合法\n(1~180 分钟)",
-        "6. 行驶距离合法\n(0~100 英里)",
-        "7. 平均时速合理\n(≤80 mph)",
-        "8. 金额合法\n(fare/total/tip)",
-        "9. 区域 ID 有效\n(排除 264/265)",
+        "2. 剔除灵活计价订单",
+        "3. 筛选 2024 年一季度",
+        "4. 乘客数合理（1～6 人）",
+        "5. 时长合理（1～180 分钟）",
+        "6. 距离合理（0～100 英里）",
+        "7. 车速合理（≤80 mph）",
+        "8. 费用金额合理",
+        "9. 上下车区域有效",
     ]
     df = funnel_df.copy()
     df["short_label"] = short_labels[: len(df)]
     df = df.iloc[::-1]  # 让步骤 0 在最上方
 
     fig, (ax1, ax2) = plt.subplots(
-        1, 2, figsize=(13.5, 6.2), gridspec_kw={"width_ratios": [1.35, 1.0]}, sharey=True
+        1, 2, figsize=(13.6, 6.0), gridspec_kw={"width_ratios": [1.32, 1.0]}, sharey=True
     )
 
     # 左图：累计留存量
     colors_left = [COLOR_PRIMARY if s == 9 else ("#94A3B8" if s == 0 else "#60A5FA") for s in df["step"]]
-    bars1 = ax1.barh(df["short_label"], df["rows_after"] / 1e6, color=colors_left, height=0.68)
+    bars1 = ax1.barh(df["short_label"], df["rows_after"] / 1e6, color=colors_left, height=0.66)
     for bar, (_, row) in zip(bars1, df.iterrows()):
         val_m = row["rows_after"] / 1e6
         ax1.text(
-            val_m + 0.08,
+            val_m + 0.1,
             bar.get_y() + bar.get_height() / 2,
             f"{val_m:.2f}M ({row['cum_retain_pct']:.2f}%)",
             va="center",
-            fontsize=8.5,
+            fontsize=8.6,
             color="#1E293B",
         )
-    ax1.set_xlim(0, 12.1)
+    ax1.set_xlim(0, 12.2)
     ax1.set_xlabel("累计留存记录数（百万行）")
     ax1.set_title("累计留存漏斗", fontweight="bold", pad=10)
     ax1.grid(axis="y", visible=False)
@@ -100,7 +98,7 @@ def plot_fig1_cleaning_funnel(funnel_df: pd.DataFrame) -> None:
     # 右图：各步剔除量（步骤 0 无剔除）
     drop_vals = df["rows_dropped"] / 1e3
     colors_right = [COLOR_ALERT if v >= 500 else (COLOR_SECONDARY if v >= 50 else "#94A3B8") for v in drop_vals]
-    bars2 = ax2.barh(df["short_label"], drop_vals, color=colors_right, height=0.68)
+    bars2 = ax2.barh(df["short_label"], drop_vals, color=colors_right, height=0.66)
     for bar, (_, row) in zip(bars2, df.iterrows()):
         v_k = row["rows_dropped"] / 1e3
         label_txt = "—" if row["step"] == 0 else f"{int(row['rows_dropped']):,} ({row['step_drop_pct']:.2f}%)"
@@ -109,16 +107,16 @@ def plot_fig1_cleaning_funnel(funnel_df: pd.DataFrame) -> None:
             bar.get_y() + bar.get_height() / 2,
             label_txt,
             va="center",
-            fontsize=8.3,
+            fontsize=8.4,
             color="#1E293B",
         )
     ax2.set_xlim(0, 1020)
     ax2.set_xlabel("本步剔除记录数（千行）")
-    ax2.set_title("各步骤边际剔除量", fontweight="bold", pad=10)
+    ax2.set_title("各步骤剔除量", fontweight="bold", pad=10)
     ax2.grid(axis="y", visible=False)
 
     fig.suptitle(
-        "图 1  NYC TLC 2024 Q1 出租车数据清洗漏斗（955.5 万 → 837.0 万，留存率 87.60%）",
+        "图 1  纽约市黄色出租车 2024 Q1 数据清洗漏斗（955.5 万 → 837.0 万，留存率 87.60%）",
         fontsize=13,
         fontweight="bold",
         y=0.98,
@@ -171,7 +169,7 @@ def plot_fig2_hourly_demand_speed(df: pd.DataFrame) -> None:
     ax2.set_ylim(8.2, 22.8)
 
     fig.suptitle(
-        "图 2  工作日 vs 周末分时段需求与拥堵特征（2024 Q1 清洗后数据）",
+        "图 2  工作日与周末分时段订单量及平均车速（2024 Q1 清洗后数据）",
         fontsize=13,
         fontweight="bold",
         y=0.98,
@@ -181,113 +179,40 @@ def plot_fig2_hourly_demand_speed(df: pd.DataFrame) -> None:
     plt.close(fig)
 
 
-def plot_fig3_dow_hour_heatmap(df: pd.DataFrame) -> None:
-    """图 3：一周 7×24 小时出行热度热力图（总订单数，千单）。"""
-    dow_labels = {1: "周一", 2: "周二", 3: "周三", 4: "周四", 5: "周五", 6: "周六", 7: "周日"}
-    pivot = df.pivot(index="pickup_dow", columns="pickup_hour", values="trips") / 1e3
-    pivot.index = [dow_labels[i] for i in pivot.index]
-
-    fig, ax = plt.subplots(figsize=(13.2, 5.2))
-    sns.heatmap(
-        pivot,
-        cmap="YlOrRd",
-        linewidths=0.35,
-        linecolor="#FFFFFF",
-        cbar_kws={"label": "累计订单数（千单）"},
-        ax=ax,
-    )
-    ax.set_xlabel("上车小时（0–23 时）")
-    ax.set_ylabel("")
-    ax.set_xticklabels([f"{h:02d}" for h in range(24)], rotation=0)
-    ax.set_yticklabels(ax.get_yticklabels(), rotation=0)
-    ax.set_title(
-        "图 3  纽约黄色出租车一周 7×24 小时出行热度分布（2024 Q1，单位：千单）",
-        fontsize=13,
-        fontweight="bold",
-        pad=14,
-    )
-    fig.tight_layout()
-    fig.savefig(FIG_DIR / "fig3_dow_hour_heatmap.png")
-    plt.close(fig)
-
-
-def plot_fig4_top_zones_od(top_pu: pd.DataFrame, top_od: pd.DataFrame) -> None:
-    """图 4：Top 15 热门上车区域与 Top 12 热门 OD 路线。"""
-    pu = top_pu.iloc[::-1].copy()
-    od = top_od.iloc[::-1].copy()
-
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14.5, 6.8), gridspec_kw={"width_ratios": [1.0, 1.25]})
-
-    # 左图：Top 15 上车区域
-    borough_colors = {
-        "Manhattan": COLOR_PRIMARY,
-        "Queens": COLOR_SECONDARY,
-        "Brooklyn": COLOR_ACCENT,
-    }
-    colors1 = [borough_colors.get(b, COLOR_MUTED) for b in pu["pu_borough"]]
-    bars1 = ax1.barh(pu["zone_label"], pu["trips"] / 1e3, color=colors1, height=0.72)
-    for bar, (_, row) in zip(bars1, pu.iterrows()):
-        ax1.text(
-            row["trips"] / 1e3 + 6,
-            bar.get_y() + bar.get_height() / 2,
-            f"{row['trips'] / 1e3:.0f}k ({row['pct']:.1f}%)",
-            va="center",
-            fontsize=8.1,
-            color="#1E293B",
-        )
-    ax1.set_xlim(0, pu["trips"].max() / 1e3 * 1.26)
-    ax1.set_xlabel("订单数（千单）")
-    ax1.set_title("Top 15 热门上车区域（蓝=曼哈顿，橙=皇后区/机场）", fontweight="bold", pad=10, fontsize=10.8)
-    ax1.grid(axis="y", visible=False)
-
-    # 右图：Top 12 热门 OD 对
-    bars2 = ax2.barh(od["od_label"], od["trips"] / 1e3, color=COLOR_ACCENT, height=0.68)
-    for bar, (_, row) in zip(bars2, od.iterrows()):
-        ax2.text(
-            row["trips"] / 1e3 + 1.1,
-            bar.get_y() + bar.get_height() / 2,
-            f"{row['trips'] / 1e3:.1f}k | ${row['avg_total']:.1f} | {row['avg_dist']:.1f}mi",
-            va="center",
-            fontsize=8.0,
-            color="#1E293B",
-        )
-    ax2.set_xlim(0, od["trips"].max() / 1e3 * 1.58)
-    ax2.set_xlabel("订单数（千单）")
-    ax2.set_title("Top 12 热门上车→下车 OD 路线（含均价与均距）", fontweight="bold", pad=10, fontsize=10.8)
-    ax2.grid(axis="y", visible=False)
-
-    fig.suptitle(
-        "图 4  纽约黄色出租车空间热点与高频通勤流向（2024 Q1）",
-        fontsize=13,
-        fontweight="bold",
-        y=0.98,
-    )
-    fig.tight_layout(rect=[0, 0, 1, 0.94])
-    fig.savefig(FIG_DIR / "fig4_top_zones_od.png")
-    plt.close(fig)
-
-
-def plot_fig5_distance_economics(df: pd.DataFrame) -> None:
-    """图 5：不同距离段的订单占比、平均车费与单位效率。"""
+def plot_fig3_distance_economics(df: pd.DataFrame) -> None:
+    """图 3：不同距离段的订单占比与收入对比（右侧拆为两张独立折线图，放大 U 型趋势）。"""
     x = np.arange(len(df))
     labels = df["dist_bin"].tolist()
 
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.2, 5.4))
+    fig = plt.figure(figsize=(13.6, 6.2))
+    gs = fig.add_gridspec(2, 2, width_ratios=[1.12, 1.0], hspace=0.40, wspace=0.30)
+    ax_left = fig.add_subplot(gs[:, 0])
+    ax_top = fig.add_subplot(gs[0, 1])
+    ax_bot = fig.add_subplot(gs[1, 1], sharex=ax_top)
 
-    # 左图：订单占比 + 平均总车费（双轴）
-    bars = ax1.bar(x, df["pct"], width=0.58, color="#93C5FD", edgecolor=COLOR_PRIMARY, linewidth=0.9, label="订单占比 (%)")
+    # 左图：订单占比柱状图 + 平均总金额折线（双轴）
+    bars = ax_left.bar(
+        x, df["pct"], width=0.58, color="#93C5FD", edgecolor=COLOR_PRIMARY, linewidth=0.9, label="订单占比 (%)"
+    )
     for bar, pct in zip(bars, df["pct"]):
-        ax1.text(bar.get_x() + bar.get_width() / 2, pct + 0.8, f"{pct:.1f}%", ha="center", fontsize=8.8, color="#1E293B")
-    ax1.set_xticks(x)
-    ax1.set_xticklabels(labels)
-    ax1.set_ylabel("订单占比 (%)", color=COLOR_PRIMARY)
-    ax1.set_ylim(0, df["pct"].max() * 1.25)
-    ax1.grid(axis="x", visible=False)
+        ax_left.text(
+            bar.get_x() + bar.get_width() / 2,
+            pct + 0.9,
+            f"{pct:.1f}%",
+            ha="center",
+            fontsize=8.8,
+            color="#1E293B",
+        )
+    ax_left.set_xticks(x)
+    ax_left.set_xticklabels(labels)
+    ax_left.set_ylabel("订单占比 (%)", color=COLOR_PRIMARY)
+    ax_left.set_ylim(0, df["pct"].max() * 1.24)
+    ax_left.grid(axis="x", visible=False)
 
-    ax1_r = ax1.twinx()
-    ax1_r.plot(x, df["avg_total"], color=COLOR_SECONDARY, marker="o", linewidth=2.3, label="平均总金额 ($)")
+    ax_left_r = ax_left.twinx()
+    ax_left_r.plot(x, df["avg_total"], color=COLOR_SECONDARY, marker="o", linewidth=2.3, label="平均总金额 ($)")
     for xi, val in zip(x, df["avg_total"]):
-        ax1_r.text(
+        ax_left_r.text(
             xi,
             val + 4.8,
             f"${val:.1f}",
@@ -295,91 +220,122 @@ def plot_fig5_distance_economics(df: pd.DataFrame) -> None:
             fontsize=8.3,
             color=COLOR_SECONDARY,
             fontweight="bold",
-            bbox={"boxstyle": "round,pad=0.15", "facecolor": "white", "edgecolor": "none", "alpha": 0.8},
+            bbox={"boxstyle": "round,pad=0.14", "facecolor": "white", "edgecolor": "none", "alpha": 0.85},
         )
-    ax1_r.set_ylabel("平均总金额（美元）", color=COLOR_SECONDARY)
-    ax1_r.set_ylim(0, df["avg_total"].max() * 1.24)
-    ax1_r.grid(False)
-    ax1.set_title("各距离段订单分布与平均客单价", fontweight="bold", pad=10)
+    ax_left_r.set_ylabel("平均总金额（美元）", color=COLOR_SECONDARY)
+    ax_left_r.set_ylim(0, df["avg_total"].max() * 1.24)
+    ax_left_r.grid(False)
+    ax_left.set_title("(a) 各距离段订单占比与平均总金额", fontweight="bold", pad=10, fontsize=10.6)
+    lines1, labels1 = ax_left.get_legend_handles_labels()
+    lines2, labels2 = ax_left_r.get_legend_handles_labels()
+    ax_left.legend(lines1 + lines2, labels1 + labels2, loc="upper left", frameon=True, fontsize=8.8)
 
-    lines1, labels1 = ax1.get_legend_handles_labels()
-    lines2, labels2 = ax1_r.get_legend_handles_labels()
-    ax1.legend(lines1 + lines2, labels1 + labels2, loc="upper left", frameon=True, fontsize=8.8)
+    # 右上：平均每英里基础车费（独立纵轴折线图）
+    ax_top.plot(x, df["avg_fare_per_mile"], color=COLOR_PRIMARY, marker="o", markersize=7, linewidth=2.4)
+    ax_top.fill_between(x, df["avg_fare_per_mile"], color=COLOR_PRIMARY, alpha=0.08)
+    for xi, val in zip(x, df["avg_fare_per_mile"]):
+        ax_top.text(
+            xi,
+            val + 0.65,
+            f"${val:.2f}",
+            ha="center",
+            fontsize=8.6,
+            color="#1E293B",
+            fontweight="bold",
+            bbox={"boxstyle": "round,pad=0.14", "facecolor": "white", "edgecolor": "none", "alpha": 0.85},
+        )
+    ax_top.set_ylim(1.5, 14.8)
+    ax_top.set_ylabel("美元/英里 ($/mi)")
+    ax_top.set_title("(b) 平均每英里基础车费（持续下降）", fontweight="bold", pad=8, fontsize=10.4)
+    ax_top.tick_params(labelbottom=False)
+    ax_top.grid(axis="x", visible=False)
 
-    # 右图：每英里基础车费 vs 每分钟总收入
-    w = 0.36
-    b1 = ax2.bar(x - w / 2, df["avg_fare_per_mile"], width=w, color=COLOR_PRIMARY, label="平均每英里车费 ($/mi)")
-    b2 = ax2.bar(x + w / 2, df["avg_rev_per_min"], width=w, color=COLOR_ACCENT, label="平均每分钟总收入 ($/min)")
-    for bar in b1:
-        h = bar.get_height()
-        ax2.text(bar.get_x() + bar.get_width() / 2, h + 0.25, f"{h:.1f}", ha="center", fontsize=7.8, color="#1E293B")
-    for bar in b2:
-        h = bar.get_height()
-        ax2.text(bar.get_x() + bar.get_width() / 2, h + 0.25, f"{h:.2f}", ha="center", fontsize=7.8, color="#1E293B")
-    ax2.set_xticks(x)
-    ax2.set_xticklabels(labels)
-    ax2.set_ylabel("美元（USD）")
-    ax2.set_ylim(0, max(df["avg_fare_per_mile"].max(), df["avg_rev_per_min"].max()) * 1.22)
-    ax2.set_title("单位里程车费 vs 单位时间收入", fontweight="bold", pad=10)
-    ax2.legend(frameon=True, fontsize=8.8)
-    ax2.grid(axis="x", visible=False)
+    # 右下：平均每分钟总收入（细粒度独立纵轴折线图，清晰呈现先降后升 U 型）
+    ax_bot.plot(x, df["avg_rev_per_min"], color=COLOR_ACCENT, marker="s", markersize=7, linewidth=2.5)
+    ax_bot.fill_between(x, 1.30, df["avg_rev_per_min"], color=COLOR_ACCENT, alpha=0.10)
+    for xi, val in zip(x, df["avg_rev_per_min"]):
+        offset = -0.17 if xi == 2 else 0.09
+        ax_bot.text(
+            xi,
+            val + offset,
+            f"${val:.2f}",
+            ha="center",
+            fontsize=8.6,
+            color="#0F766E" if xi != 2 else COLOR_ALERT,
+            fontweight="bold",
+            bbox={"boxstyle": "round,pad=0.14", "facecolor": "white", "edgecolor": "none", "alpha": 0.85},
+        )
+    ax_bot.set_xticks(x)
+    ax_bot.set_xticklabels(labels)
+    ax_bot.set_ylim(1.30, 3.05)
+    ax_bot.set_yticks([1.4, 1.6, 1.8, 2.0, 2.2, 2.4, 2.6, 2.8, 3.0])
+    ax_bot.set_ylabel("美元/分钟 ($/min)")
+    ax_bot.set_title("(c) 平均每分钟总收入（3–5 mi 最低，先降后升）", fontweight="bold", pad=8, fontsize=10.4)
+    ax_bot.grid(axis="x", visible=False)
 
     fig.suptitle(
-        "图 5  不同行驶距离段的订单结构与收益效率对比（2024 Q1）",
+        "图 3  不同行驶距离段的订单占比与收入对比（2024 Q1）",
         fontsize=13,
         fontweight="bold",
         y=0.98,
     )
-    fig.tight_layout(rect=[0, 0, 1, 0.93])
-    fig.savefig(FIG_DIR / "fig5_distance_economics.png")
+    fig.subplots_adjust(left=0.065, right=0.97, top=0.88, bottom=0.09)
+    fig.savefig(FIG_DIR / "fig3_distance_economics.png")
     plt.close(fig)
 
 
-def plot_fig6_tip_analysis(hist_df: pd.DataFrame, dim_df: pd.DataFrame) -> None:
-    """图 6：刷卡单小费率分布与多维度对比（严格剔除现金未入账小费干扰）。"""
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.8, 5.5), gridspec_kw={"width_ratios": [1.15, 1.0]})
+def plot_fig4_tip_analysis(hist_df: pd.DataFrame, dim_df: pd.DataFrame) -> None:
+    """图 4：刷卡单小费率分布及分维度独立子图（2×2 布局，每个维度单独一图）。"""
+    fig, axes = plt.subplots(2, 2, figsize=(13.6, 8.2))
+    ax_hist, ax_rate, ax_borough, ax_period = axes.ravel()
 
-    # 左图：0% ~ 40% 小费率分布直方图（以含税/附加费的小费前总账单为分母，1% 桶宽）
-    ax1.bar(hist_df["tip_pct_bin"], hist_df["pct_of_card"], width=0.88, color="#3B82F6", alpha=0.9)
+    # (a) 刷卡单小费率分布直方图（按小费前总金额计算）
+    ax_hist.bar(hist_df["tip_pct_bin"], hist_df["pct_of_card"], width=0.86, color="#3B82F6", alpha=0.92)
     for target in [0, 15, 20, 25, 30]:
         sub = hist_df[hist_df["tip_pct_bin"] == target]
         if not sub.empty:
             y = float(sub["pct_of_card"].iloc[0])
-            ax1.text(target, y + 0.7, f"{target}%\n({y:.1f}%)", ha="center", fontsize=7.9, color="#1E293B")
-    ax1.set_xlim(-1, 40)
-    ax1.set_ylim(0, hist_df["pct_of_card"].max() * 1.18)
-    ax1.set_xlabel("小费占小费前总账单比例：tip / (total - tip)（每 1% 一档）")
-    ax1.set_ylabel("占刷卡订单比例 (%)")
-    ax1.set_title("刷卡单小费率分布（对齐车载屏幕 20%/25%/30% 预设档）", fontweight="bold", pad=10, fontsize=10.5)
-    ax1.grid(axis="x", visible=False)
+            ax_hist.text(target, y + 0.9, f"{target}%\n({y:.1f}%)", ha="center", fontsize=8.0, color="#1E293B")
+    ax_hist.set_xlim(-1, 40)
+    ax_hist.set_ylim(0, hist_df["pct_of_card"].max() * 1.22)
+    ax_hist.set_xlabel("小费占小费前总金额比例 (%)")
+    ax_hist.set_ylabel("占刷卡订单比例 (%)")
+    ax_hist.set_title("(a) 刷卡单小费率分布（按小费前总金额计算）", fontweight="bold", pad=10, fontsize=10.5)
+    ax_hist.grid(axis="x", visible=False)
 
-    # 右图：不同业务维度的中位数小费率与零小费率
-    d = dim_df.iloc[::-1].copy()
-    colors = [COLOR_PRIMARY if "费率" in g else (COLOR_SECONDARY if "时段" in g else COLOR_ACCENT) for g in d["group_type"]]
-    bars = ax2.barh(d["label"], d["median_tip_rate"] * 100, color=colors, height=0.65)
-    for bar, (_, row) in zip(bars, d.iterrows()):
-        ax2.text(
-            row["median_tip_rate"] * 100 + 0.4,
-            bar.get_y() + bar.get_height() / 2,
-            f"中位 {row['median_tip_rate'] * 100:.1f}% | 零小费 {row['zero_tip_pct']:.1f}%",
-            va="center",
-            fontsize=8.1,
-            color="#1E293B",
-        )
-    ax2.set_xlim(0, 38)
-    ax2.xaxis.set_major_formatter(mtick.PercentFormatter(decimals=0))
-    ax2.set_xlabel("小费率中位数（%）")
-    ax2.set_title("不同费率 / 区域 / 时段的小费率对比（刷卡单）", fontweight="bold", pad=10)
-    ax2.grid(axis="y", visible=False)
+    # 通用子图绘制函数：每个维度单独画水平柱状图
+    def draw_dim_subplot(ax, group_name: str, title: str, color: str, xlim: float = 39):
+        sub = dim_df[dim_df["group_type"] == group_name].iloc[::-1].copy()
+        bar_colors = [COLOR_ALERT if "全量" in lbl else color for lbl in sub["label"]]
+        bars = ax.barh(sub["label"], sub["median_tip_rate"] * 100, color=bar_colors, height=0.56)
+        for bar, (_, row) in zip(bars, sub.iterrows()):
+            med = row["median_tip_rate"] * 100
+            ax.text(
+                med + 0.6,
+                bar.get_y() + bar.get_height() / 2,
+                f"中位 {med:.1f}% | 零小费 {row['zero_tip_pct']:.1f}%",
+                va="center",
+                fontsize=8.3,
+                color="#1E293B",
+            )
+        ax.set_xlim(0, xlim)
+        ax.xaxis.set_major_formatter(mtick.PercentFormatter(decimals=0))
+        ax.set_xlabel("小费率中位数（tip / fare）")
+        ax.set_title(title, fontweight="bold", pad=10, fontsize=10.5)
+        ax.grid(axis="y", visible=False)
+
+    draw_dim_subplot(ax_rate, "费率", "(b) 按费率类型对比（刷卡单）", COLOR_PRIMARY, xlim=44)
+    draw_dim_subplot(ax_borough, "行政区", "(c) 按上车行政区对比（刷卡单）", COLOR_ACCENT, xlim=44)
+    draw_dim_subplot(ax_period, "时段", "(d) 按上车时段对比（刷卡单）", COLOR_SECONDARY, xlim=46)
 
     fig.suptitle(
-        "图 6  刷卡订单小费行为分析（n = 7,036,772，已剔除未记录小费的现金单）",
+        "图 4  刷卡订单小费率分布及不同维度对比（n = 7,036,772）",
         fontsize=13,
         fontweight="bold",
         y=0.98,
     )
-    fig.tight_layout(rect=[0, 0, 1, 0.93])
-    fig.savefig(FIG_DIR / "fig6_tip_analysis.png")
+    fig.tight_layout(rect=[0, 0, 1, 0.94], h_pad=2.2, w_pad=2.0)
+    fig.savefig(FIG_DIR / "fig4_tip_analysis.png")
     plt.close(fig)
 
 
@@ -426,62 +382,7 @@ def main() -> None:
     print("[已生成] fig2_hourly_demand_speed.png")
 
     # ------------------------------------------------------------
-    # 3. 图 3：一周 7×24 小时热力图
-    # ------------------------------------------------------------
-    dow_hour_df = con.execute("""
-        SELECT
-            pickup_dow,
-            pickup_hour,
-            COUNT(*) AS trips,
-            ROUND(AVG(avg_speed_mph), 2) AS avg_speed_mph
-        FROM trips
-        GROUP BY pickup_dow, pickup_hour
-        ORDER BY pickup_dow, pickup_hour;
-    """).fetchdf()
-    dow_hour_df.to_csv(TABLE_DIR / "analysis_dow_hour.csv", index=False)
-    plot_fig3_dow_hour_heatmap(dow_hour_df)
-    print("[已生成] fig3_dow_hour_heatmap.png")
-
-    # ------------------------------------------------------------
-    # 4. 图 4：Top 15 热门上车区域 + Top 12 热门 OD 路线
-    # ------------------------------------------------------------
-    top_pu = con.execute("""
-        SELECT
-            PULocationID,
-            pu_borough,
-            pu_zone,
-            pu_zone || ' (' || pu_borough || ')' AS zone_label,
-            COUNT(*) AS trips,
-            ROUND(COUNT(*) * 100.0 / (SELECT COUNT(*) FROM trips), 2) AS pct,
-            ROUND(AVG(total_amount), 2) AS avg_total,
-            ROUND(AVG(trip_distance), 2) AS avg_dist
-        FROM trips
-        GROUP BY PULocationID, pu_borough, pu_zone
-        ORDER BY trips DESC
-        LIMIT 15;
-    """).fetchdf()
-    top_pu.to_csv(TABLE_DIR / "analysis_top15_pickup_zones.csv", index=False)
-
-    top_od = con.execute("""
-        SELECT
-            pu_zone,
-            do_zone,
-            pu_zone || ' → ' || do_zone AS od_label,
-            COUNT(*) AS trips,
-            ROUND(AVG(trip_distance), 2) AS avg_dist,
-            ROUND(AVG(duration_min), 1) AS avg_dur,
-            ROUND(AVG(total_amount), 2) AS avg_total
-        FROM trips
-        GROUP BY pu_zone, do_zone
-        ORDER BY trips DESC
-        LIMIT 12;
-    """).fetchdf()
-    top_od.to_csv(TABLE_DIR / "analysis_top12_od_routes.csv", index=False)
-    plot_fig4_top_zones_od(top_pu, top_od)
-    print("[已生成] fig4_top_zones_od.png")
-
-    # ------------------------------------------------------------
-    # 5. 图 5：不同距离段的订单分布与单位效率
+    # 3. 图 3：不同距离段的订单占比与收入对比
     # ------------------------------------------------------------
     dist_df = con.execute("""
         WITH binned AS (
@@ -524,11 +425,11 @@ def main() -> None:
         ORDER BY sort_order;
     """).fetchdf()
     dist_df.to_csv(TABLE_DIR / "analysis_distance_bins.csv", index=False)
-    plot_fig5_distance_economics(dist_df)
-    print("[已生成] fig5_distance_economics.png")
+    plot_fig3_distance_economics(dist_df)
+    print("[已生成] fig3_distance_economics.png")
 
     # ------------------------------------------------------------
-    # 6. 图 6：刷卡单小费率分布与多维对比
+    # 4. 图 4：刷卡单小费率分布及不同维度对比
     # ------------------------------------------------------------
     tip_hist = con.execute("""
         WITH card AS (
@@ -601,8 +502,8 @@ def main() -> None:
         FROM trips WHERE payment_type = 1 AND (pickup_hour >= 22 OR pickup_hour <= 3);
     """).fetchdf()
     tip_dim.to_csv(TABLE_DIR / "analysis_tip_by_dimension.csv", index=False)
-    plot_fig6_tip_analysis(tip_hist, tip_dim)
-    print("[已生成] fig6_tip_analysis.png")
+    plot_fig4_tip_analysis(tip_hist, tip_dim)
+    print("[已生成] fig4_tip_analysis.png")
 
     # 额外输出全局核心指标摘要（方便报告准确引用）
     kpi_df = con.execute("""
@@ -644,7 +545,7 @@ def main() -> None:
     print(tip_dim.to_string(index=False))
 
     elapsed = time.perf_counter() - t0
-    print(f"\n[全部完成] 6 张图与 7 张 CSV 汇总表已输出，总耗时: {elapsed:.2f} 秒")
+    print(f"\n[全部完成] 4 张图与 5 张分析 CSV 表已输出，总耗时: {elapsed:.2f} 秒")
 
 
 if __name__ == "__main__":
